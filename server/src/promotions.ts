@@ -76,11 +76,12 @@ interface Snapshot {
 const TTL_MS = 60_000;
 let cached: { at: number; snap: Snapshot } | null = null;
 
-// The shop is in Pittsburgh. A rule's dates are in the account's timezone, so
-// "now" must be too — UTC would end a Friday sale on Thursday evening.
-function nowET(): { date: string; time: string } {
+// A rule's dates are read in the Square location's own timezone, so "now" must
+// be too — and it is read from Square rather than assumed, because a location
+// left on the wrong zone (it was Los Angeles) silently moves every end time.
+function nowIn(timeZone: string): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
+    timeZone,
     year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   }).formatToParts(new Date());
@@ -89,8 +90,8 @@ function nowET(): { date: string; time: string } {
 }
 
 // "YYYY-MM-DD HH:MM:SS" strings compare correctly as text.
-function inWindow(r: NonNullable<CatalogObject["pricing_rule_data"]>): boolean {
-  const now = nowET();
+function inWindow(r: NonNullable<CatalogObject["pricing_rule_data"]>, tz: string): boolean {
+  const now = nowIn(tz);
   const at = `${now.date} ${now.time}`;
   if (r.valid_from_date && at < `${r.valid_from_date} ${r.valid_from_local_time ?? "00:00:00"}`) return false;
   if (r.valid_until_date && at >= `${r.valid_until_date} ${r.valid_until_local_time ?? "23:59:59"}`) return false;
@@ -123,7 +124,7 @@ function labelFor(d: NonNullable<CatalogObject["discount_data"]>): string | null
 
 const normalize = (code: string) => code.replace(/\s+/g, "").toUpperCase();
 
-function build(objects: CatalogObject[]): Snapshot {
+function build(objects: CatalogObject[], tz: string): Snapshot {
   const byId = new Map(objects.map((o) => [o.id, o]));
 
   // Rules that can apply to an online order. ATTACHED rules belong to Square's
@@ -148,7 +149,7 @@ function build(objects: CatalogObject[]): Snapshot {
     const rule = rules.get(o.id);
     if (!rule) continue;
     // A rule with dates is honoured for codes too, so a code can expire.
-    if (!inWindow(rule)) continue;
+    if (!inWindow(rule, tz)) continue;
 
     if (rule.application_mode === "MANUAL_APPLICATION") {
       const code = normalize(d.name);
@@ -166,7 +167,8 @@ function build(objects: CatalogObject[]): Snapshot {
       automatic: true,
       label,
       endsOn: rule.valid_until_date,
-      endsAt: endTime && endTime !== "23:59:59" && endTime !== "00:00:00" ? endTime : null,
+      // "Ends at 11:59 PM" is how Square's Dashboard spells "end of that day".
+      endsAt: endTime && endTime < "23:59:00" && endTime !== "00:00:00" ? endTime : null,
     };
   }
   return { sale, coupons };
@@ -174,7 +176,11 @@ function build(objects: CatalogObject[]): Snapshot {
 
 async function snapshot(cfg: CheckoutConfig): Promise<Snapshot> {
   if (cached && Date.now() - cached.at < TTL_MS) return cached.snap;
-  const snap = build(await listCatalog(cfg));
+  const [objects, { location }] = await Promise.all([
+    listCatalog(cfg),
+    square<{ location: { timezone?: string } }>(cfg, "GET", `/v2/locations/${cfg.locationId}`),
+  ]);
+  const snap = build(objects, location.timezone ?? "America/New_York");
   cached = { at: Date.now(), snap };
   return snap;
 }

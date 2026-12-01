@@ -93,7 +93,12 @@ export interface Product {
 export type SubjectProduct = Pick<
   Product,
   "_id" | "title" | "kind" | "price" | "soldOut" | "subtitle" | "shippingType"
->;
+> & {
+  /** Drives the home page's "Just added" strip, which ranks products, not subjects. */
+  _createdAt?: string;
+  /** The product's own photo, when it has one (a sticker rather than the artwork). */
+  image?: ArtworkImage | null;
+};
 
 /** A product joined with the subject fields the cart and detail page need. */
 export interface ProductWithSubject extends Product {

@@ -1,8 +1,8 @@
-import { Badge, Box, Button, Card, Image, Text, Stack } from "@mantine/core";
+import { Badge, Box, Button, Card, Group, Image, Text, Stack } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { offersFor } from "../lib/offers";
 import { urlFor } from "../lib/sanity";
-import type { ArtworkSummary, SubjectProduct } from "../types/artwork";
+import type { ArtworkSummary, ProductKind, SubjectProduct } from "../types/artwork";
 import classes from "./ArtworkCard.module.css";
 
 interface ArtworkCardProps {
@@ -31,12 +31,31 @@ function pricing(a: ArtworkSummary) {
   };
 }
 
+// Fixed order so every card reads the same. "other" is left out: a tag that
+// says "Other" tells a shopper nothing.
+const FORMAT_LABELS: [ProductKind, string][] = [
+  ["original", "Original"],
+  ["print", "Print"],
+  ["postcard", "Postcard"],
+  ["magnet", "Magnet"],
+  ["sticker", "Sticker"],
+];
+
+// Formats still on offer, so the tags promise only what can be bought.
+function formatsFor(a: ArtworkSummary): string[] {
+  const kinds = new Set(
+    (a.products ?? []).filter((p) => !p.soldOut).map((p) => p.kind),
+  );
+  return FORMAT_LABELS.filter(([k]) => kinds.has(k)).map(([, label]) => label);
+}
+
 function money(n: number) {
   return `$${n.toLocaleString()}`;
 }
 
 export function ArtworkCard({ artwork, focus, isNew }: ArtworkCardProps) {
-  const primaryImage = artwork.images?.[0];
+  // A focused product's own photo (e.g. the sticker itself) beats the artwork's.
+  const primaryImage = focus?.image ?? artwork.images?.[0];
   const imageUrl = primaryImage
     ? urlFor(primaryImage.asset).width(600).auto("format").url()
     : undefined;
@@ -44,6 +63,7 @@ export function ArtworkCard({ artwork, focus, isNew }: ArtworkCardProps) {
   const to = `/artwork/${artwork.slug.current}`;
   const p = artwork.forSale ? pricing(artwork) : null;
   const meta = [artwork.medium, artwork.year].filter(Boolean).join(" · ");
+  const formats = artwork.forSale ? formatsFor(artwork) : [];
   const badgeLabel = artwork.highlightLabel ?? (isNew ? "New" : undefined);
 
   return (
@@ -94,6 +114,24 @@ export function ArtworkCard({ artwork, focus, isNew }: ArtworkCardProps) {
             <Text size="xs" c="dimmed" lineClamp={1}>
               {meta}
             </Text>
+          )}
+          {formats.length > 1 && !focus && (
+            <Group gap={4} mt={4}>
+              {formats.map((f) => (
+                <Box
+                  key={f}
+                  px={5}
+                  style={{
+                    border: "1px solid #e8e8e0",
+                    background: "#fafaf8",
+                    fontSize: 10,
+                    lineHeight: "16px",
+                  }}
+                >
+                  {f}
+                </Box>
+              ))}
+            </Group>
           )}
         </Stack>
       </Link>

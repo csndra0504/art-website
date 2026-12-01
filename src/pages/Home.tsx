@@ -114,14 +114,20 @@ export function Home() {
 		return all.filter((s) => artworks.some((a) => shelfProduct(a, s.key)));
 	}, [artworks]);
 
-	// Newest pieces still for sale. By creation date rather than a time window:
-	// the prerendered HTML and the client would disagree about "last 30 days"
+	// Newest products still for sale — variations, not subjects, so a new sticker
+	// of an old drawing surfaces. By creation date rather than a time window: the
+	// prerendered HTML and the client would disagree about "last 30 days"
 	// whenever a build is old, and a small shop's newest work is its news anyway.
 	const justAdded = useMemo(
 		() =>
 			artworks
-				.filter(isAvailable)
-				.sort((a, b) => (b._createdAt ?? '').localeCompare(a._createdAt ?? ''))
+				.filter((a) => a.forSale)
+				.flatMap((artwork) =>
+					(artwork.products ?? [])
+						.filter((product) => !product.soldOut)
+						.map((product) => ({ artwork, product })),
+				)
+				.sort((a, b) => (b.product._createdAt ?? '').localeCompare(a.product._createdAt ?? ''))
 				.slice(0, NEW_COUNT),
 		[artworks],
 	);
@@ -234,13 +240,13 @@ export function Home() {
 								paddingBottom: 8,
 							}}
 						>
-							{justAdded.map((artwork) => (
+							{justAdded.map(({ artwork, product }) => (
 								<Box
-									key={artwork._id}
+									key={product._id}
 									w={{ base: 160, sm: 200 }}
 									style={{ flex: '0 0 auto', scrollSnapAlign: 'start' }}
 								>
-									<ArtworkCard artwork={artwork} isNew />
+									<ArtworkCard artwork={artwork} focus={product} isNew />
 								</Box>
 							))}
 						</Box>

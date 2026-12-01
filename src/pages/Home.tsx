@@ -253,6 +253,11 @@ export function Home() {
 					</Box>
 				)}
 
+				{/* Titles the main grid so it reads as its own section after "Just added". */}
+				<Title order={3} fw={600} size="h4" mb="sm">
+					All Artwork
+				</Title>
+
 				{/* Filters: All, then For Sale, then shop-by shelves, then tags. */}
 				<Group gap="xs" mb="lg">
 					<Badge

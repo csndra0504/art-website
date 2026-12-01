@@ -8,8 +8,9 @@ import {
   SegmentedControl,
   Stack,
   Text,
+  TextInput,
 } from "@mantine/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { lineId, type CartLine, type CartNotice } from "../lib/cart";
 import { useCart } from "../lib/cartContext";
 import {
@@ -30,6 +31,7 @@ import { AddOns } from "./AddOns";
 import { ShippingReturns } from "./ShippingReturns";
 import { trackCartCheckout } from "../lib/analytics";
 import { PENDING_ORDER_KEY } from "../lib/cart";
+import { fetchQuote, type Quote } from "../lib/promotions";
 
 function QtyStepper({
   line,
@@ -169,6 +171,84 @@ function Notices() {
   );
 }
 
+// Collapsed to a link: most buyers have no code, and an open box invites them
+// to go hunting for one. `applied` is what the server last accepted.
+function CouponField({
+  applied,
+  problem,
+  onApply,
+}: {
+  applied: string;
+  problem: string | null;
+  onApply: (code: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  if (!open && !applied) {
+    return (
+      <Text
+        size="sm"
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") setOpen(true);
+        }}
+        style={{ cursor: "pointer", textDecoration: "underline" }}
+      >
+        Have a coupon code?
+      </Text>
+    );
+  }
+
+  const submit = () => onApply(draft.trim());
+  return (
+    <Stack gap={4}>
+      <Group gap="xs" wrap="nowrap" align="flex-start">
+        <TextInput
+          aria-label="Coupon code"
+          placeholder="Coupon code"
+          value={draft}
+          onChange={(e) => setDraft(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") submit();
+          }}
+          radius={0}
+          size="sm"
+          style={{ flex: 1 }}
+          error={problem}
+        />
+        <Button variant="default" radius={0} onClick={submit} disabled={!draft.trim()}>
+          Apply
+        </Button>
+      </Group>
+      {applied && !problem && (
+        <Text size="xs" c="dimmed">
+          Code {applied.toUpperCase()} applied.{" "}
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setDraft("");
+              onApply("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                setDraft("");
+                onApply("");
+              }
+            }}
+            style={{ cursor: "pointer", textDecoration: "underline" }}
+          >
+            Remove
+          </span>
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
 type CheckoutState =
   | { status: "idle" }
   | { status: "working" }
@@ -182,6 +262,7 @@ export function CartContents({ onBrowse }: { onBrowse: () => void }) {
   const { lines, total } = useCart();
   const [fulfillment, setFulfillment] = useState<FulfillmentMethod>("ship");
   const [lastCheckout, setCheckout] = useState<CheckoutState>({ status: "idle" });
+  const [code, setCode] = useState("");
 
   // An error describes the cart as it was when checkout was tried. Once the
   // cart or the ship/pickup choice changes, it no longer applies, so it's
@@ -217,7 +298,31 @@ export function CartContents({ onBrowse }: { onBrowse: () => void }) {
     }));
     return { discount: bundleDiscountCents(dl), stickerDiscount: stickerDiscountCents(dl) };
   }, [lines]);
-  const itemsCents = total * 100 - discount - stickerDiscount;
+
+  // What Square says the site-wide sale or coupon is worth on this cart. Asked,
+  // not computed: the amounts live in Square, and the same call prices the
+  // order at checkout. Keyed to the cart so an answer for an older cart is
+  // never shown against a newer one.
+  const quoteKey = `${cartKey}|${code}`;
+  const [quoted, setQuoted] = useState<{ key: string; quote: Quote } | null>(null);
+  useEffect(() => {
+    if (lines.length === 0) return;
+    const ctl = new AbortController();
+    fetchQuote(lines, fulfillment, code, ctl.signal).then((q) => {
+      // Aborted, or the API is down: no discount line, and checkout stays
+      // authoritative, so a failed preview is not worth an error.
+      if (ctl.signal.aborted || "error" in q) return;
+      setQuoted({ key: quoteKey, quote: q });
+    });
+    return () => ctl.abort();
+    // `lines` is covered by quoteKey; depending on the array itself would
+    // refetch on every unrelated cart render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoteKey]);
+  const quote = quoted?.key === quoteKey ? quoted.quote : null;
+  const promo = quote?.promo ?? null;
+
+  const itemsCents = total * 100 - discount - stickerDiscount - (promo?.cents ?? 0);
 
   // The deal is applied silently at the cart, so a buyer one print short of it
   // has to be told. Nothing to say at 0 (no 5x7 in the cart) or at a full group.
@@ -241,6 +346,7 @@ export function CartContents({ onBrowse }: { onBrowse: () => void }) {
         body: JSON.stringify({
           fulfillment,
           items: lines.map((l) => ({ productId: l.productId, qty: l.qty })),
+          ...(code ? { code } : {}),
         }),
       });
       const body = (await res.json().catch(() => ({}))) as {
@@ -340,6 +446,8 @@ export function CartContents({ onBrowse }: { onBrowse: () => void }) {
 
       <AddOns fulfillment={fulfillment} />
 
+      <CouponField applied={code} problem={quote?.codeProblem ?? null} onApply={setCode} />
+
       <Divider color="#e8e8e0" />
 
       {/* Square's hosted page takes one shipping fee and can't offer a
@@ -376,6 +484,12 @@ export function CartContents({ onBrowse }: { onBrowse: () => void }) {
           <Group justify="space-between">
             <Text size="sm">{STICKER_DEAL.name}</Text>
             <Text size="sm">−{money(stickerDiscount)}</Text>
+          </Group>
+        )}
+        {promo && promo.cents > 0 && (
+          <Group justify="space-between">
+            <Text size="sm">{promo.kind === "coupon" ? `Code ${promo.name}` : promo.name}</Text>
+            <Text size="sm">−{money(promo.cents)}</Text>
           </Group>
         )}
         <Group justify="space-between">

@@ -1,5 +1,6 @@
 import express from "express";
-import { createCheckout } from "./checkout.ts";
+import { createCheckout, quoteCart } from "./checkout.ts";
+import { getPromotions } from "./promotions.ts";
 import { getOrder } from "./order.ts";
 import { handleWebhook, onEvent } from "./webhook.ts";
 import { mirrorInventory } from "./stockMirror.ts";
@@ -26,6 +27,8 @@ app.get("/api/health", (_req, res) => {
 // JSON parsed for this route only (see the note above). A cart is small; the
 // limit stops anyone posting megabytes at it.
 app.post("/api/checkout", express.json({ limit: "16kb" }), createCheckout);
+app.post("/api/quote", express.json({ limit: "16kb" }), quoteCart);
+app.get("/api/promotions", getPromotions);
 app.get("/api/order/:orderId", getOrder);
 onEvent("inventory.count.updated", mirrorInventory);
 // Raw bytes, any content type: the signature covers the body exactly as sent.

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { dismissForAWeek, HOLIDAY_BANNER_KEY, isDismissed } from "../lib/bannerDismissal";
 import { joinDates, useHolidayShipping } from "../lib/holiday";
 import { getUpcomingEvents } from "../lib/queries";
+import { shortDay, shortTime, useSale } from "../lib/promotions";
 import type { Event } from "../types/event";
 
 // "Venue" is whatever follows " - " in an event title ("Handmade Arcade Holiday
@@ -20,6 +21,9 @@ const shortDate = (iso: string) =>
 // and after Dec 24 the hook returns null so it retires itself.
 export function HolidayBanner() {
   const holiday = useHolidayShipping();
+  // Set in Square, not here: the amount and dates are whatever the active
+  // sale says, and nothing shows when there isn't one.
+  const sale = useSale();
   const [dismissed, setDismissed] = useState(false);
   const [nextEvent, setNextEvent] = useState<Event | null>(null);
 
@@ -43,6 +47,13 @@ export function HolidayBanner() {
       <Container size="lg" py={8}>
         <Group justify="space-between" wrap="nowrap" gap="sm">
           <Text size="sm" style={{ lineHeight: 1.5 }}>
+            {sale && (
+              <>
+                <strong>
+                  {sale.label} everything{sale.endsOn ? ` through ${shortDay(sale.endsOn)}${sale.endsAt ? ` at ${shortTime(sale.endsAt)}` : ""}` : ""}.
+                </strong>{" "}
+              </>
+            )}
             {holiday.headline}
             {/* Past the cutoff the market dates are the offer, so list them all;
                 before it, the next one is enough to point at the Events page. */}

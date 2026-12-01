@@ -682,3 +682,13 @@ future session reads to avoid re-deriving context.)*
   Square. **Magnet shipping raised $2 → $5** (weight); a magnet with a print was
   already $5, so only magnet-only orders change. The 3-for-$20 magnet deal is
   deliberately market-only — the site has no discount for it and charges $8 each.
+
+## Site-wide sale + coupon codes (Dec 2026)
+
+Done, untracked by a ticket. Discounts live in Square; see `server/src/promotions.ts`.
+
+- **Coupon** = a Square discount named `CODE:<CODE>`. If it has a pricing rule with an end date, the server enforces it (Square doesn't, for a discount named directly on an order).
+- **Site-wide sale** = any other discount whose pricing rule matches all products and has an end date. An AUTOMATIC rule is applied by Square (`auto_apply_discounts`); a MANUAL_APPLICATION rule is attached by name. `/api/promotions` reads it for the banner.
+- A sale and a code don't stack: buyer gets the better one. `/api/quote` previews, `/api/checkout` applies.
+- Surprises (sandbox-verified): a pricing rule needs both `valid_*_date` and `valid_*_local_time`; an order discount named by catalog id must repeat its `name`; new catalog objects take seconds to appear; percentage discounts stack additively with the 3-for-$25 line discounts (both on gross price).
+- Production token reads the catalog fine (checked 2026-12-01).

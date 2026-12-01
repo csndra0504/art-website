@@ -45,6 +45,21 @@ export const product = defineType({
       validation: (rule) => rule.required(),
     }),
     defineField({
+      name: "image",
+      title: "Product Image",
+      type: "image",
+      options: { hotspot: true },
+      description:
+        "Optional. Shown in the cart's add-on tiles and cart lines instead of the artwork's lead image — use it for a photo of the sticker or magnet itself.",
+      fields: [
+        defineField({
+          name: "alt",
+          title: "Alt Text",
+          type: "string",
+        }),
+      ],
+    }),
+    defineField({
       name: "kind",
       title: "Format",
       type: "string",
@@ -255,9 +270,10 @@ export const product = defineType({
       visible: "visible",
       soldOut: "soldOut",
       channel: "channel",
-      media: "subject.images.0",
+      media: "image",
+      subjectMedia: "subject.images.0",
     },
-    prepare({ title, subjectTitle, price, visible, soldOut, channel, media }) {
+    prepare({ title, subjectTitle, price, visible, soldOut, channel, media, subjectMedia }) {
       return {
         title: [subjectTitle, title].filter(Boolean).join(" — "),
         subtitle: [
@@ -268,7 +284,7 @@ export const product = defineType({
         ]
           .filter(Boolean)
           .join(" · "),
-        media,
+        media: media ?? subjectMedia,
       };
     },
   },

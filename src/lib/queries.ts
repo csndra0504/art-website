@@ -106,6 +106,8 @@ export interface AddOnProduct {
   kind: ProductKind;
   price: number;
   shippingType: ShippingType;
+  /** The product's own photo, falling back to the artwork's lead image. */
+  image?: ArtworkImage;
   subject: {
     title: string;
     slug: string;
@@ -129,6 +131,7 @@ export async function getAddOns(): Promise<AddOnProduct[]> {
         && defined(subject->slug.current)
       ] | order(_createdAt desc) {
       _id, title, kind, price, shippingType,
+      "image": coalesce(image{ asset, "alt": coalesce(alt, ^.title) }, subject->images[0]),
       "subject": subject->{ title, "slug": slug.current, "image": images[0] }
     }`
   );

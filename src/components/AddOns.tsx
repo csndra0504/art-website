@@ -65,6 +65,7 @@ export function AddOns({ fulfillment }: { fulfillment: FulfillmentMethod }) {
 
   if (shown.length === 0) return null;
 
+
   const addItem = (i: AddOnProduct) => {
     add({
       productId: i._id,
@@ -75,8 +76,8 @@ export function AddOns({ fulfillment }: { fulfillment: FulfillmentMethod }) {
       price: i.price,
       shippingType: i.shippingType,
       kind: i.kind,
-      image: i.subject.image
-        ? urlFor(i.subject.image.asset).width(128).height(128).fit("crop").auto("format").url()
+      image: i.image
+        ? urlFor(i.image.asset).width(128).height(128).fit("crop").auto("format").url()
         : undefined,
     });
     posthog?.capture("cart_addon_added", { product_id: i._id, kind: i.kind, price: i.price });
@@ -98,17 +99,23 @@ export function AddOns({ fulfillment }: { fulfillment: FulfillmentMethod }) {
         <SimpleGrid cols={shown.length} spacing="xs">
           {shown.map((i) => (
             <Stack key={i._id} gap={4}>
-              {i.subject.image && (
+              {i.image && (
                 <Image
-                  src={urlFor(i.subject.image.asset).width(240).height(240).fit("crop").auto("format").url()}
-                  alt={i.subject.image.alt ?? i.subject.title}
+                  src={urlFor(i.image.asset).width(240).height(240).fit("crop").auto("format").url()}
+                  alt={i.image.alt || `${i.subject.title} ${i.title}`}
                   radius={0}
                   style={{ aspectRatio: "1 / 1", objectFit: "cover" }}
                 />
               )}
-              <Text size="xs" lineClamp={2} style={{ lineHeight: 1.3 }}>
-                {i.subject.title}
-              </Text>
+              <div>
+                <Text size="xs" lineClamp={2} style={{ lineHeight: 1.3 }}>
+                  {i.subject.title}
+                </Text>
+                {/* The variation name ("3 inch Sticker") is what says what this is. */}
+                <Text size="xs" c="dimmed" lineClamp={1} style={{ lineHeight: 1.3 }}>
+                  {i.title}
+                </Text>
+              </div>
               <Button
                 onClick={() => addItem(i)}
                 disabled={!ready}
